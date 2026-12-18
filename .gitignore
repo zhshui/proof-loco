@@ -76,3 +76,6 @@ tests/
 
 # LocoLab kitless asset conversion cache
 **/.locolab_usd_cache/
+
+# Newton viewer
+imgui.ini

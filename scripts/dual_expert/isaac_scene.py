@@ -1,4 +1,4 @@
-"""Step the Go2 articulation and visual reliability scenes in Isaac Lab."""
+"""Step the Go2 articulation and mixed courses in Isaac Lab."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ class IsaacGo2:
     """A shared 50 Hz position-target interface for the original Go2 actuator."""
 
     def __init__(self, cfg, courses: list[Scene], joint_names: list[str], *, env_spacing: float = 7.0,
-                 measure_impacts: bool = False, spawn_perturbations=None, visuals_enabled: bool = False):
+                 spawn_perturbations=None, visuals_enabled: bool = False):
         from go2_rl_lab.assets.go2 import GO2_CFG
         from isaaclab import cloner, sim as sim_utils
         from isaaclab.assets import AssetBaseCfg
@@ -68,7 +68,6 @@ class IsaacGo2:
         self.robot = self.scene["robot"]
         self.origins = self.scene.env_origins
         self.device = self.origins.device
-        self.spawn = [course.spawn for course in courses]
         self.spawn_perturbations = spawn_perturbations
         self.render_enabled = visuals_enabled
         if not np.allclose(origins, self.origins.cpu().numpy()):
@@ -80,19 +79,14 @@ class IsaacGo2:
         self.foot_ids, feet = self.robot.find_bodies(".*_foot")
         if len(feet) != 4:
             raise RuntimeError(f"Expected four Go2 foot links, found {feet}")
-        self.stair_contacts = None
-        if measure_impacts:
-            from stair_contacts import StairContacts
+        from stair_contacts import StairContacts
 
-            self.stair_contacts = StairContacts(courses)
+        self.stair_contacts = StairContacts(courses)
         self.reset()
 
     def reset(self) -> None:
         data = self.robot.data
         pose = data.default_root_pose.torch.clone()
-        for index, spawn in enumerate(self.spawn):
-            if spawn is not None:
-                pose[index, :3] = pose.new_tensor(spawn)
         if self.spawn_perturbations is not None:
             from scipy.spatial.transform import Rotation
 

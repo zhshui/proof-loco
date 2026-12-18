@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -13,18 +13,23 @@ from tensordict import TensorDict
 
 FEATURE_DIMS = (3, 3, 3, 12, 12, 12)
 HISTORY_LENGTH = 10
-PROOF_DEMO_REF = "afd6ada"
 REPO_ROOT = Path(__file__).resolve().parents[2]
+GO2_ROOT = REPO_ROOT.parent / "go2_rl_lab"
+BLIND_CHECKPOINT = REPO_ROOT / "policies/blind/model_82500.pt"
+VISUAL_DIR = REPO_ROOT / "policies/visual"
+GO2_USD = REPO_ROOT / "logs/dual_expert/go2.usd"
 
 
-def demo_asset(path: str, ref: str = PROOF_DEMO_REF) -> bytes:
-    return subprocess.check_output(
-        ["git", "show", f"{ref}:demo/{path}"], cwd=REPO_ROOT
-    )
+def load_go2(root: Path) -> dict:
+    root = root.resolve()
+    sys.path[:0] = [str(root), str(root / "source/go2_rl_lab"), str(root / "source/rsl_rl")]
+    from deploy.deploy_mujoco.utils.mujoco import load_config
+
+    return load_config(root / "deploy/deploy_mujoco/config.yaml")
 
 
-def demo_manifest(ref: str = PROOF_DEMO_REF) -> dict:
-    return json.loads(demo_asset("src/manifest.json", ref))
+def demo_manifest() -> dict:
+    return json.loads((VISUAL_DIR / "manifest.json").read_text())
 
 
 def term_major(history: np.ndarray) -> np.ndarray:
@@ -67,20 +72,12 @@ class BlindExpert:
     def action(self, history: torch.Tensor, frame: torch.Tensor) -> torch.Tensor:
         return self.policy.act_inference({"policy": history, "single_obs": frame})
 
-    def export_torchscript(self, path: Path) -> None:
-        from rsl_rl.moe_cts.exporter import TorchMoeCtsHistoryExporter
-
-        export = TorchMoeCtsHistoryExporter(
-            self.policy, self.policy.actor_obs_normalizer, self.policy.single_obs_normalizer
-        )
-        export.export(str(path.parent), path.name)
-
 
 class VisualExpert:
     """Evaluate the original singleton ONNX graphs with per-episode state."""
 
-    def __init__(self, ref: str = PROOF_DEMO_REF):
-        manifest = demo_manifest(ref)
+    def __init__(self):
+        manifest = demo_manifest()
         config = manifest["policy"]
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
@@ -88,7 +85,7 @@ class VisualExpert:
 
         def session(asset: str) -> ort.InferenceSession:
             return ort.InferenceSession(
-                demo_asset(asset, ref), options, providers=["CPUExecutionProvider"]
+                str(VISUAL_DIR / Path(asset).name), options, providers=["CPUExecutionProvider"]
             )
 
         self.encoder = session(config["encoderUrl"])

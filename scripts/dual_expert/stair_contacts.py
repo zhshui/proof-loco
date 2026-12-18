@@ -6,6 +6,7 @@ import numpy as np
 
 
 MIN_IMPACT_FORCE_N = 15.
+STRONG_IMPACT_FORCE_N = 100.
 
 
 class StairContacts:
